@@ -65,6 +65,68 @@ void DefaultMouth::setRotation(int rotation)
     _mouth->setRotation(rotation);
 }
 
+void DefaultMouth::setEmotion(const Emotion& emotion)
+{
+    if (getIgnoreEmotion()) {
+        return;
+    }
+
+    // Added 2026-12-18: mouth now follows emotion too.
+    // Weight = openness (0 closed line, 100 wide open), rotation in 0.1deg.
+    // Speech animation may override weight while talking; rotation persists.
+    switch (emotion) {
+        case Emotion::Neutral:
+            setWeight(0);
+            setRotation(0);
+            break;
+        case Emotion::Happy:
+            setWeight(25);
+            setRotation(0);
+            break;
+        case Emotion::Angry:
+            setWeight(10);
+            setRotation(0);
+            break;
+        case Emotion::Sad:
+            setWeight(5);
+            setRotation(0);
+            break;
+        case Emotion::Doubt:
+            setWeight(8);
+            setRotation(40);
+            break;
+        case Emotion::Sleepy:
+            setWeight(5);
+            setRotation(0);
+            break;
+        case Emotion::Surprised:
+            // Small round "o"
+            setWeight(55);
+            setRotation(0);
+            break;
+        case Emotion::Love:
+            setWeight(35);
+            setRotation(0);
+            break;
+        case Emotion::Wink:
+            // Smirk
+            setWeight(25);
+            setRotation(-60);
+            break;
+        case Emotion::Proud:
+            // Slight smug tilt
+            setWeight(20);
+            setRotation(50);
+            break;
+        case Emotion::Shy:
+            setWeight(12);
+            setRotation(0);
+            break;
+        default:
+            break;
+    }
+}
+
 void DefaultMouth::setVisible(bool visible)
 {
     Element::setVisible(visible);

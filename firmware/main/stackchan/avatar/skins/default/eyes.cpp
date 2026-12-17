@@ -90,7 +90,8 @@ void DefaultEyes::setEmotion(const Emotion& emotion)
         return;
     }
 
-    auto apply_style = [this](int weight, int rotation) {
+    auto apply_style = [this](int weight, int rotation, int size = 0) {
+        setSize(size);
         setWeight(weight);
         if (_is_left_eye) {
             setRotation(rotation);
@@ -117,6 +118,32 @@ void DefaultEyes::setEmotion(const Emotion& emotion)
             break;
         case Emotion::Sleepy:
             apply_style(35, -50);
+            break;
+        // Added 2026-12-18. Weight = eyelid openness, rotation is mirrored
+        // per eye, size enlarges the eye dot.
+        case Emotion::Surprised:
+            // Wide open, bigger eyes
+            apply_style(100, 0, 60);
+            break;
+        case Emotion::Love:
+            // Happy arc, more closed than Happy, slightly bigger
+            apply_style(62, 1550, 15);
+            break;
+        case Emotion::Wink:
+            // Left eye closed, right eye open
+            if (_is_left_eye) {
+                apply_style(12, 0);
+            } else {
+                apply_style(100, 0);
+            }
+            break;
+        case Emotion::Proud:
+            // Half-lidded, slight upward slant
+            apply_style(58, -250);
+            break;
+        case Emotion::Shy:
+            // Downcast, gentler than Sad
+            apply_style(55, -300);
             break;
         default:
             break;

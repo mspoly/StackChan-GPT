@@ -76,7 +76,10 @@ void Hal::xiaozhi_mcp_init()
         "Perform an expressive servo and facial gesture on StackChan. "
         "Supported gesture values: 'nod' (agree/yes), 'shake' (disagree/no), 'dance' (beat-synced music dance), "
         "'happy_dance' (happy sway), 'robot_dance' (robotic moves), 'look_around' (scan room), "
-        "'panic' (surprised shake), 'center' (reset pose). Prefer self.robot.dance for dancing to music.",
+        "'panic' (surprised shake, gentle), 'curious' (slow curious turn and peer), "
+        "'bow' (slow bow, thanks/greeting), 'stretch' (slow stretch, head up sway), "
+        "'think' (pondering, eyes up, gentle sway), 'cheer' (small happy bobs), "
+        "'center' (reset pose). Prefer self.robot.dance for dancing to music.",
         PropertyList({Property("gesture", kPropertyTypeString, std::string("nod"))}),
         [this](const PropertyList& properties) -> ReturnValue {
             std::string gesture = properties["gesture"].value<std::string>();
@@ -119,6 +122,16 @@ void Hal::xiaozhi_mcp_init()
                 _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::LookAround));
             } else if (gesture == "panic") {
                 _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::Panic));
+            } else if (gesture == "curious") {
+                _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::Curious));
+            } else if (gesture == "bow" || gesture == "thanks") {
+                _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::Bow));
+            } else if (gesture == "stretch") {
+                _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::Stretch));
+            } else if (gesture == "think" || gesture == "thinking") {
+                _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::Think));
+            } else if (gesture == "cheer" || gesture == "yay") {
+                _gesture_modifier_id = sc.addModifier(std::make_unique<DanceModifier>(DanceModifier::Cheer));
             } else {
                 sc.motion().goHome(250);
             }
@@ -207,11 +220,24 @@ void Hal::xiaozhi_mcp_init()
             return true;
         });
 
+    mclog::tagInfo(_tag, "add robot.end_conversation tool");
+    mcp_server.AddTool(
+        "self.robot.end_conversation",
+        "End the conversation after the current spoken reply finishes: StackChan goes to "
+        "standby/idle and waits for the wake word or a long-press instead of continuing to "
+        "listen. Use when the user says goodbye / no more talking.",
+        std::vector<Property>{}, [this](const PropertyList& properties) -> ReturnValue {
+            mclog::tagInfo(_tag, "end_conversation: goodbye after speech");
+            hal_openai::request_goodbye_after_speech();
+            return true;
+        });
+
     mclog::tagInfo(_tag, "add robot.set_emotion tool");
     mcp_server.AddTool(
         "self.robot.set_emotion",
         "Set StackChan's facial expression on the screen. "
-        "Supported emotions: 'neutral', 'happy', 'laughing', 'angry', 'sad', 'crying', 'sleepy', 'doubtful'.",
+        "Supported emotions: 'neutral', 'happy', 'laughing', 'angry', 'sad', 'crying', 'sleepy', 'doubtful', "
+        "'surprised', 'love', 'wink', 'proud', 'shy'.",
         PropertyList({Property("emotion", kPropertyTypeString, std::string("happy"))}),
         [this](const PropertyList& properties) -> ReturnValue {
             std::string emotion = properties["emotion"].value<std::string>();
@@ -231,6 +257,16 @@ void Hal::xiaozhi_mcp_init()
                     av.setEmotion(avatar::Emotion::Sleepy);
                 } else if (emotion == "doubtful") {
                     av.setEmotion(avatar::Emotion::Doubt);
+                } else if (emotion == "surprised") {
+                    av.setEmotion(avatar::Emotion::Surprised);
+                } else if (emotion == "love") {
+                    av.setEmotion(avatar::Emotion::Love);
+                } else if (emotion == "wink") {
+                    av.setEmotion(avatar::Emotion::Wink);
+                } else if (emotion == "proud") {
+                    av.setEmotion(avatar::Emotion::Proud);
+                } else if (emotion == "shy") {
+                    av.setEmotion(avatar::Emotion::Shy);
                 } else {
                     av.setEmotion(avatar::Emotion::Neutral);
                 }

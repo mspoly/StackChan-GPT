@@ -27,6 +27,7 @@ static std::mutex _web_search_mutex;
 static std::string _last_web_search = R"({"ok":false,"error":"No web search yet since startup."})";
 static std::atomic<bool> _custom_led_active{false};
 static std::atomic<bool> _thinking_led_active{false};
+static std::atomic<bool> _goodbye_after_speech{false};
 static std::atomic<uint32_t> _last_voice_playback_ms{0};
 static httpd_handle_t _http_server = nullptr;
 
@@ -330,6 +331,21 @@ void set_custom_led_active(bool active)
 bool is_custom_led_active()
 {
     return _custom_led_active.load();
+}
+
+void request_goodbye_after_speech()
+{
+    _goodbye_after_speech.store(true);
+}
+
+bool consume_goodbye_request()
+{
+    return _goodbye_after_speech.exchange(false);
+}
+
+void clear_goodbye_request()
+{
+    _goodbye_after_speech.store(false);
 }
 
 void set_thinking_led_active(bool active)

@@ -254,18 +254,73 @@ void StackChanAvatarDisplay::SetupUI()
 
     auto avatar = std::make_unique<DefaultAvatar>();
     avatar->init(lv_screen_active());
-    avatar->getPanel()->onClick().connect([]() {
-        static uint32_t last_toggle_tick = 0;
-        const uint32_t now               = GetHAL().millis();
-        if (last_toggle_tick != 0 && now - last_toggle_tick < 2000) {
-            return;
-        }
-
-        if (hal_bridge::is_xiaozhi_ready()) {
-            last_toggle_tick = now;
-            hal_bridge::toggle_xiaozhi_chat_state();
-        }
-    });
+    // Screen touch (user request 2026-12-15):
+    //   idle      + long-press ~600ms -> start listening (short tap: nothing)
+    //   listening + short tap         -> send immediately
+    //   listening + long-press ~1s    -> cancel, discard audio, back to idle
+    //   speaking  + short tap         -> interrupt (previous toggle behavior)
+    // Wake-word start is unaffected. Head-pet touch is a separate path.
+    lv_obj_add_event_cb(
+        avatar->getPanel()->get(),
+        [](lv_event_t* e) {
+            static uint32_t press_tick        = 0;
+            static uint32_t last_action_tick  = 0;
+            static bool press_was_idle        = false;
+            static bool press_was_listening   = false;
+            static bool long_press_fired      = false;
+            const uint32_t now                = GetHAL().millis();
+            auto debounce_ok                  = [&]() {
+                if (last_action_tick != 0 && now - last_action_tick < 500) {
+                    return false;
+                }
+                last_action_tick = now;
+                return true;
+            };
+            switch (lv_event_get_code(e)) {
+                case LV_EVENT_PRESSED:
+                    press_tick          = now;
+                    press_was_idle      = hal_bridge::is_xiaozhi_idle();
+                    press_was_listening = hal_bridge::is_xiaozhi_listening();
+                    long_press_fired    = false;
+                    break;
+                case LV_EVENT_PRESSING:
+                    if (!long_press_fired && press_was_idle && now - press_tick >= 600) {
+                        long_press_fired = true;
+                        if (debounce_ok() && hal_bridge::is_xiaozhi_ready()) {
+                            hal_bridge::toggle_xiaozhi_chat_state();
+                        }
+                    } else if (!long_press_fired && press_was_listening &&
+                               now - press_tick >= 1000) {
+                        long_press_fired = true;
+                        if (debounce_ok()) {
+                            hal_bridge::cancel_xiaozhi_listening();
+                        }
+                    }
+                    break;
+                case LV_EVENT_RELEASED:
+                    if (!long_press_fired && press_tick != 0) {
+                        if (press_was_listening && now - press_tick < 1000) {
+                            if (debounce_ok()) {
+                                hal_bridge::stop_xiaozhi_listening_send();
+                            }
+                        } else if (!press_was_idle && !press_was_listening &&
+                                   now - press_tick < 600) {
+                            if (debounce_ok() && hal_bridge::is_xiaozhi_ready()) {
+                                hal_bridge::toggle_xiaozhi_chat_state();
+                            }
+                        }
+                        // Idle short tap: intentionally nothing.
+                    }
+                    press_tick = 0;
+                    break;
+                case LV_EVENT_PRESS_LOST:
+                    press_tick = 0;
+                    break;
+                default:
+                    break;
+            }
+        },
+        LV_EVENT_ALL, nullptr);
 
     stackchan.attachAvatar(std::move(avatar));
     stackchan.addModifier(std::make_unique<BreathModifier>());
@@ -387,6 +442,33 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     } else if (strcmp(emotion, "doubtful") == 0) {
         avatar.setEmotion(Emotion::Doubt);
+    } else if (strcmp(emotion, "surprised") == 0) {
+        // Added 2026-12-18
+        avatar.setEmotion(Emotion::Surprised);
+        if (!motion.isMoving()) {
+            motion.pitchServo().moveWithSpeed(260, 240);
+        }
+    } else if (strcmp(emotion, "love") == 0) {
+        avatar.setEmotion(Emotion::Love);
+        avatar.clearDecorators();
+        avatar.addDecorator(std::make_unique<HeartDecorator>(lv_screen_active(), 3000));
+        if (!motion.isMoving()) {
+            motion.pitchServo().moveWithSpeed(220, 240);
+        }
+    } else if (strcmp(emotion, "wink") == 0) {
+        avatar.setEmotion(Emotion::Wink);
+    } else if (strcmp(emotion, "proud") == 0) {
+        avatar.setEmotion(Emotion::Proud);
+        if (!motion.isMoving()) {
+            motion.pitchServo().moveWithSpeed(240, 200);
+        }
+    } else if (strcmp(emotion, "shy") == 0) {
+        avatar.setEmotion(Emotion::Shy);
+        avatar.clearDecorators();
+        avatar.addDecorator(std::make_unique<ShyDecorator>(lv_screen_active(), 3000));
+        if (!motion.isMoving()) {
+            motion.pitchServo().moveWithSpeed(80, 160);
+        }
     } else {
         ESP_LOGW(TAG, "Unknown emotion: %s, using NEUTRAL", emotion);
         avatar.setEmotion(Emotion::Neutral);
@@ -487,8 +569,9 @@ void StackChanAvatarDisplay::SetTheme(Theme* theme)
 }
 
 #include <hal/board/hal_bridge.h>
-static bool _is_xiaozhi_ready = false;
-static bool _is_xiaozhi_idle  = false;
+static bool _is_xiaozhi_ready     = false;
+static bool _is_xiaozhi_idle      = false;
+static bool _is_xiaozhi_listening = false;
 bool hal_bridge::is_xiaozhi_ready()
 {
     return _is_xiaozhi_ready;
@@ -496,6 +579,10 @@ bool hal_bridge::is_xiaozhi_ready()
 bool hal_bridge::is_xiaozhi_idle()
 {
     return _is_xiaozhi_idle;
+}
+bool hal_bridge::is_xiaozhi_listening()
+{
+    return _is_xiaozhi_listening;
 }
 
 void StackChanAvatarDisplay::SetStatus(const char* status)
@@ -570,6 +657,8 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         }
         avatar.setSpeech(status);
     }
+
+    _is_xiaozhi_listening = is_listening;
 
     if (is_idle) {
         // Start idle motion

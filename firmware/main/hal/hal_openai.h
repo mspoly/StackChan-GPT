@@ -34,6 +34,12 @@ void apply_boot_defaults();
 void set_custom_led_active(bool active);
 bool is_custom_led_active();
 
+// Goodbye/standby (2026-12-18): when set, the device goes to idle/standby
+// after the current spoken reply finishes instead of resuming listening.
+void request_goodbye_after_speech();
+bool consume_goodbye_request();
+void clear_goodbye_request();
+
 void set_thinking_led_active(bool active);
 bool is_thinking_led_active();
 void update_thinking_heartbeat_leds();

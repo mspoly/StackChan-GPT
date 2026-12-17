@@ -44,13 +44,13 @@ constexpr int kLiveSampleRate      = 24000;
 constexpr int kFrameDurationMs     = OPUS_FRAME_DURATION_MS;  // 60 ms
 constexpr size_t kMaxPrerollFrames = 8;                       // 480 ms pre-roll
 constexpr int kMinSpeechMs           = 180;   // Minimum speech before an utterance is eligible
-constexpr int kSilenceTimeoutMs      = 840;   // Active-listen silence hangover
+constexpr int kSilenceTimeoutMs      = 3000;  // Active-listen silence hangover (was 840; user request 2026-12-15)
 constexpr int kStandbySilenceTimeoutMs = 1140;  // Longer hangover so multi-word wake phrases finish
-constexpr int kMaxUtteranceMs        = 12000; // 12s max utterance
+constexpr int kMaxUtteranceMs        = 60000; // 60s max utterance (was 12s; user request 2026-12-15)
 constexpr int kNoSpeechTimeoutMs     = 10000; // 10s active listening window before Standby
 constexpr int kStandbyDigitalGainQ8  = 384;   // 1.5x soft gain (Q8) on Standby wake capture for Whisper
 constexpr size_t kMaxHistoryTurns  = 8;                       // 4 user + 4 assistant turns
-constexpr int kHttpTimeoutMs       = 35000;
+constexpr int kHttpTimeoutMs       = 120000; // was 35000; wait longer for Muse reply (2026-12-15)
 constexpr int kMaxToolRounds       = 3;
 
 constexpr int kLiveConnectTimeoutMs  = 10000;
@@ -146,7 +146,8 @@ void parse_emotion_prefix(std::string& text, std::string& emotion)
             std::string tag = text.substr(1, close - 1);
             std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char c) { return std::tolower(c); });
             if (tag == "happy" || tag == "laughing" || tag == "sad" || tag == "crying" || tag == "angry" ||
-                tag == "doubtful" || tag == "sleepy" || tag == "neutral") {
+                tag == "doubtful" || tag == "sleepy" || tag == "neutral" || tag == "surprised" ||
+                tag == "love" || tag == "wink" || tag == "proud" || tag == "shy") {
                 emotion = tag;
                 text.erase(0, close + 1);
                 size_t next_start = text.find_first_not_of(" \t\r\n");
@@ -825,6 +826,9 @@ void OpenaiProtocol::SendWakeWordDetected(const std::string& wake_word)
 void OpenaiProtocol::SendStartListening(ListeningMode mode)
 {
     ESP_LOGI(TAG, "Start listening (mode=%d, window=%d ms)", static_cast<int>(mode), kNoSpeechTimeoutMs);
+    // A fresh listening turn cancels any stale goodbye request (e.g. the
+    // user interrupted the goodbye reply with the wake word).
+    hal_openai::clear_goodbye_request();
     listening_mode_     = mode;
     abort_requested_    = false;
     last_incoming_time_ = std::chrono::steady_clock::now();
@@ -833,7 +837,9 @@ void OpenaiProtocol::SendStartListening(ListeningMode mode)
         std::lock_guard<std::mutex> lock(audio_mutex_);
         preroll_frames_.clear();
         utterance_pcm_.clear();
-        utterance_pcm_.reserve(kInputSampleRate * 6);
+        // Reserve 16s up front (512KB, PSRAM via CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=128);
+        // the vector still grows dynamically up to kMaxUtteranceMs (60s ~= 1.92MB).
+        utterance_pcm_.reserve(kInputSampleRate * 16);
         speech_detected_ = false;
         speech_ms_       = 0;
         silence_ms_      = 0;

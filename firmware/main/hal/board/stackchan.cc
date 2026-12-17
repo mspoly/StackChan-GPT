@@ -940,3 +940,23 @@ void hal_bridge::toggle_xiaozhi_chat_state()
     }
     app.ToggleChatState();
 }
+
+void hal_bridge::stop_xiaozhi_listening_send()
+{
+    auto& app = Application::GetInstance();
+    if (app.GetDeviceState() == kDeviceStateListening) {
+        // SendStopListening: hands the captured utterance to the worker.
+        app.StopListening();
+    }
+}
+
+void hal_bridge::cancel_xiaozhi_listening()
+{
+    auto& app = Application::GetInstance();
+    if (app.GetDeviceState() == kDeviceStateListening) {
+        // ToggleChatState in Listening closes the audio channel;
+        // OpenaiProtocol::CloseAudioChannel clears utterance_pcm_ without
+        // queueing it for processing, so nothing is sent and no TTS plays.
+        app.ToggleChatState();
+    }
+}
